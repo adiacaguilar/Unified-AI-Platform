@@ -1,0 +1,78 @@
+"""Declarative platform configuration (TOML).
+
+Secrets are never stored in the file: providers name an environment variable
+(``api_key_env``) that is resolved at build time.
+"""
+
+from __future__ import annotations
+
+import os
+import pathlib
+import tomllib
+from collections.abc import Mapping
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError
+
+from unified_ai.errors import ConfigurationError
+from unified_ai.providers.base import ChatModel
+from unified_ai.providers.echo import EchoProvider
+from unified_ai.providers.openai_compatible import OpenAICompatibleProvider
+from unified_ai.router import BreakerPolicy, RetryPolicy, Router, Target
+
+NAME = r"^[a-z][a-z0-9_-]{0,63}$"
+
+
+class EchoProviderConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    type: Literal["echo"]
+    prefix: str = ""
+
+
+class OpenAICompatibleConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    type: Literal["openai_compatible"]
+    base_url: str = Field(pattern=r"^https?://")
+    api_key_env: str | None = Field(default=None, pattern=r"^[A-Z_][A-Z0-9_]*$")
+    timeout_s: float = Field(default=60.0, gt=0, le=600)
+
+
+ProviderConfig = Annotated[EchoProviderConfig | OpenAICompatibleConfig, Field(discriminator="type")]
+
+
+class PlatformConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    providers: dict[Annotated[str, Field(pattern=NAME)], ProviderConfig] = Field(min_length=1)
+    routes: dict[Annotated[str, Field(pattern=NAME)], list[Target]] = Field(min_length=1)
+    retry: RetryPolicy = Field(default_factory=RetryPolicy)
+    breaker: BreakerPolicy = Field(default_factory=BreakerPolicy)
+
+    @classmethod
+    def load(cls, path: pathlib.Path) -> PlatformConfig:
+        try:
+            return cls.model_validate(tomllib.loads(path.read_text(encoding="utf-8")))
+        except tomllib.TOMLDecodeError as exc:
+            raise ConfigurationError(f"{path}: invalid TOML: {exc}") from exc
+        except ValidationError as exc:
+            raise ConfigurationError(f"{path}: {exc}") from exc
+
+    def build_providers(self, environ: Mapping[str, str] | None = None) -> dict[str, ChatModel]:
+        env = os.environ if environ is None else environ
+        built: dict[str, ChatModel] = {}
+        for name, cfg in self.providers.items():
+            if isinstance(cfg, EchoProviderConfig):
+                built[name] = EchoProvider(name=name, prefix=cfg.prefix)
+                continue
+            key: SecretStr | None = None
+            if cfg.api_key_env is not None:
+                if cfg.api_key_env not in env:
+                    raise ConfigurationError(
+                        f"provider {name!r}: environment variable {cfg.api_key_env} is not set"
+                    )
+                key = SecretStr(env[cfg.api_key_env])
+            built[name] = OpenAICompatibleProvider(name, cfg.base_url, key, cfg.timeout_s)
+        return built
+
+    def build_router(self, environ: Mapping[str, str] | None = None) -> Router:
+        return Router(self.build_providers(environ), self.routes, self.retry, self.breaker)

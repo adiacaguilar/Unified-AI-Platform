@@ -1,0 +1,21 @@
+# Fully offline configuration used by tests and the README quick start.
+[providers.primary]
+type = "openai_compatible"
+base_url = "http://127.0.0.1:9/v1"   # port 9 (discard): connection refused → retryable failure
+timeout_s = 2
+
+[providers.offline]
+type = "echo"
+
+[[routes.default]]
+provider = "primary"
+model = "any"
+
+[[routes.default]]
+provider = "offline"
+model = "echo"
+
+[retry]
+max_attempts = 2
+base_delay_s = 0.0
+max_delay_s = 0.0
