@@ -64,6 +64,20 @@ class GatewayConfig(BaseModel):
     max_body_bytes: int = Field(default=1_000_000, ge=1_024, le=50_000_000)
 
 
+class GatewayConfig(BaseModel):
+    """HTTP gateway settings. API keys are stored only as ``sha256:<hex>`` hashes."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    keys: dict[
+        Annotated[str, Field(pattern=NAME)], Annotated[str, Field(pattern=r"^sha256:[0-9a-f]{64}$")]
+    ] = Field(default_factory=dict)
+    allow_unauthenticated: bool = False
+    requests_per_minute: int = Field(default=60, ge=1, le=100_000)
+    burst: int = Field(default=10, ge=1, le=10_000)
+    max_body_bytes: int = Field(default=1_000_000, ge=1_024, le=50_000_000)
+
+
 class PlatformConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
