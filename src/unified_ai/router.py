@@ -64,12 +64,28 @@ class Target(BaseModel):
 
     provider: str
     model: str
+    input_usd_per_mtok: float | None = Field(default=None, ge=0)
+    output_usd_per_mtok: float | None = Field(default=None, ge=0)
+
+    def cost(self, prompt_tokens: int, completion_tokens: int) -> float | None:
+        """USD cost of one successful call, if prices are configured for this target."""
+        if self.input_usd_per_mtok is None or self.output_usd_per_mtok is None:
+            return None
+        return (
+            prompt_tokens * self.input_usd_per_mtok + completion_tokens * self.output_usd_per_mtok
+        ) / 1_000_000
 
 
 @dataclass(frozen=True, slots=True)
 class RoutedResponse:
     response: ChatResponse
     attempts: tuple[Attempt, ...] = field(default=())
+
+    @property
+    def cost_usd(self) -> float | None:
+        """Total priced cost across attempts (failed attempts are not billed by token)."""
+        costs = [a.cost_usd for a in self.attempts if a.cost_usd is not None]
+        return sum(costs) if costs else None
 
 
 class Router:
@@ -107,6 +123,20 @@ class Router:
     @property
     def routes(self) -> dict[str, tuple[Target, ...]]:
         return dict(self._routes)
+
+    def cheapest_first(self, route: str, prompt_tokens: int, completion_tokens: int) -> None:
+        """Reorder ``route`` by estimated cost for a typical request (unpriced targets last).
+
+        Cost-aware routing: send traffic to the cheapest target that is up, keeping the more
+        expensive ones as fallbacks. Stable for equal costs, so configured order breaks ties.
+        """
+        targets = self._routes[route]
+
+        def key(t: Target) -> tuple[bool, float]:
+            c = t.cost(prompt_tokens, completion_tokens)
+            return (c is None, c or 0.0)
+
+        self._routes[route] = tuple(sorted(targets, key=key))
 
     def breaker(self, provider: str) -> CircuitBreaker:
         return self._breakers[provider]
@@ -161,8 +191,16 @@ class Router:
                 self._sleep(delay)
                 continue
             breaker.record_success()
+            u = response.usage
             attempts.append(
-                Attempt(target.provider, target.model, True, None, self._clock() - started)
+                Attempt(
+                    target.provider,
+                    target.model,
+                    True,
+                    None,
+                    self._clock() - started,
+                    target.cost(u.prompt_tokens, u.completion_tokens),
+                )
             )
             return response
         return None  # pragma: no cover - loop always returns
