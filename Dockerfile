@@ -11,6 +11,10 @@ COPY src ./src
 RUN uv sync --locked --no-dev --extra gateway --no-editable
 
 FROM python:3.12-slim
+# Apply Debian security updates so fixes land without waiting for an upstream base-image rebuild.
+RUN apt-get update \
+ && apt-get -y upgrade --no-install-recommends \
+ && rm -rf /var/lib/apt/lists/*
 RUN groupadd --gid 10001 app && useradd --uid 10001 --gid app --no-create-home --shell /usr/sbin/nologin app
 COPY --from=build --chown=root:root /app/.venv /app/.venv
 ENV PATH=/app/.venv/bin:$PATH PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
