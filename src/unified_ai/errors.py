@@ -3,10 +3,8 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import TYPE_CHECKING
 
-if TYPE_CHECKING:
-    from unified_ai.router import Attempt
+from unified_ai.types import Attempt
 
 
 class UnifiedAIError(Exception):

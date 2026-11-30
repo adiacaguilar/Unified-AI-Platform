@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -53,3 +54,14 @@ class ChatResponse(BaseModel):
     content: str
     finish_reason: str | None = None
     usage: Usage = Field(default_factory=Usage)
+
+
+@dataclass(frozen=True, slots=True)
+class Attempt:
+    """One provider call made while serving a routed request."""
+
+    provider: str
+    model: str
+    ok: bool
+    error: str | None = None
+    latency_s: float = 0.0

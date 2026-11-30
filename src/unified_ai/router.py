@@ -34,7 +34,7 @@ from unified_ai.errors import (
     UnknownRouteError,
 )
 from unified_ai.providers.base import ChatModel
-from unified_ai.types import ChatRequest, ChatResponse
+from unified_ai.types import Attempt, ChatRequest, ChatResponse
 
 logger = logging.getLogger(__name__)
 
@@ -64,15 +64,6 @@ class Target(BaseModel):
 
     provider: str
     model: str
-
-
-@dataclass(frozen=True, slots=True)
-class Attempt:
-    provider: str
-    model: str
-    ok: bool
-    error: str | None = None
-    latency_s: float = 0.0
 
 
 @dataclass(frozen=True, slots=True)

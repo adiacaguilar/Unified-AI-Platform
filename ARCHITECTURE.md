@@ -12,7 +12,7 @@ not yet run as a network service.
 
 | Module | Responsibility |
 |---|---|
-| `types.py` | `Message`, `ChatRequest`, `ChatResponse`, `Usage` — the shared contract |
+| `types.py` | `Message`, `ChatRequest`, `ChatResponse`, `Usage`, `Attempt` — the shared contract (leaf module) |
 | `errors.py` | Error taxonomy with a `retryable` flag; `AllProvidersFailedError` carries attempt history |
 | `providers/base.py` | `ChatModel` protocol |
 | `providers/openai_compatible.py` | HTTP client for `/v1/chat/completions`; status/transport → error mapping; response schema validation |
@@ -22,7 +22,7 @@ not yet run as a network service.
 | `config.py` | TOML → validated `PlatformConfig` → providers + router |
 | `cli.py` | `unified-ai chat | routes` |
 
-Dependency direction: `cli → config → router → {circuit, providers → types, errors}`.
+Dependency direction: `cli → config → router → {circuit, providers} → errors → types`. `types` imports nothing from the package; there are no import cycles, including type-only ones.
 
 ## 3. Request flow
 
