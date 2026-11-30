@@ -109,3 +109,4 @@ class Attempt:
     ok: bool
     error: str | None = None
     latency_s: float = 0.0
+    cost_usd: float | None = None

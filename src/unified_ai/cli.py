@@ -44,7 +44,12 @@ def _chat(args: argparse.Namespace) -> int:
 
 def _routes(args: argparse.Namespace) -> int:
     cfg = _load(args.config)
-    print(json.dumps({r: [t.model_dump() for t in ts] for r, ts in cfg.routes.items()}, indent=2))
+    print(
+        json.dumps(
+            {r: [t.model_dump(exclude_none=True) for t in ts] for r, ts in cfg.routes.items()},
+            indent=2,
+        )
+    )
     return 0
 
 

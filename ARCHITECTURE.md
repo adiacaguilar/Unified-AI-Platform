@@ -1,6 +1,6 @@
 # Architecture — Unified AI Platform
 
-> Describes the implementation at **v0.2.0**. Sections marked *Planned* are not implemented.
+> Describes the implementation at **v0.3.0**. Sections marked *Planned* are not implemented.
 
 ## 1. Purpose and scope
 
@@ -16,6 +16,7 @@ not yet run as a network service.
 | `errors.py` | Error taxonomy with a `retryable` flag; `AllProvidersFailedError` carries attempt history |
 | `providers/base.py` | `ChatModel` protocol |
 | `providers/openai_compatible.py` | HTTP client for `/v1/chat/completions`; status/transport → error mapping; response schema validation |
+| `providers/anthropic_provider.py` | Claude via the official SDK (optional extra): message/tool mapping, status-code error classification, refusal fallbacks |
 | `providers/echo.py` | Deterministic offline provider; fault-injection wrapper |
 | `circuit.py` | Thread-safe circuit breaker |
 | `router.py` | Route resolution, retry/backoff, fallback, breaker integration, attempt recording |
@@ -109,6 +110,13 @@ Configuration (`examples/platform.toml`): `[providers.<name>]` (`type = "echo" |
 - Backoff uses full jitter (AWS architecture-blog pattern) to avoid synchronized retry storms.
 - Retrying timeouts may duplicate provider-side work and cost; set `max_attempts = 1` for expensive, non-idempotent use.
 - `Attempt` records (provider, model, error class, latency) are returned to the caller for metrics/tracing.
+
+## 7b. Claude provider and cost (v0.3.0)
+
+- **Mapping:** `system` messages → top-level `system`; assistant tool calls → `tool_use` blocks; consecutive `tool` messages → one user turn of `tool_result` blocks; only `text` blocks become content (`thinking` and `fallback` blocks are skipped).
+- **Errors are classified by HTTP status, not by SDK class.** In anthropic 1.x, `OverloadedError` (529) is a sibling of `InternalServerError`, and a class-based mapping filed overloads as non-retryable. See ADR 0003. 429 → rate limited (with `retry-after`); 401/403 → auth; 408/504 → timeout; 409 and ≥500 → unavailable; other 4xx → invalid request.
+- **Refusal fallbacks** use the beta `server-side-fallback-2026-07-01` with `fallbacks: "default"` (on by default; opt out in config).
+- **Cost:** `Target` can carry USD-per-million-token prices; each successful attempt records `cost_usd`, `RoutedResponse.cost_usd` sums them, and `Router.cheapest_first(route, …)` orders priced targets by estimated cost (unpriced last, ties keep configured order).
 
 ## 8. HTTP gateway (implemented in v0.2.0)
 

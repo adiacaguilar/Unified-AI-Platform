@@ -37,7 +37,19 @@ class OpenAICompatibleConfig(BaseModel):
     timeout_s: float = Field(default=60.0, gt=0, le=600)
 
 
-ProviderConfig = Annotated[EchoProviderConfig | OpenAICompatibleConfig, Field(discriminator="type")]
+class AnthropicConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    type: Literal["anthropic"]
+    api_key_env: str | None = Field(default=None, pattern=r"^[A-Z_][A-Z0-9_]*$")
+    """Optional; without it the SDK resolves credentials itself (env vars or `ant` profile)."""
+    timeout_s: float = Field(default=600.0, gt=0, le=3600)
+    refusal_fallbacks: bool = True
+    """Server-side refusal fallbacks (on by default for current Claude models)."""
+
+
+ProviderConfig = Annotated[
+    EchoProviderConfig | OpenAICompatibleConfig | AnthropicConfig, Field(discriminator="type")
+]
 
 
 class GatewayConfig(BaseModel):
@@ -86,7 +98,19 @@ class PlatformConfig(BaseModel):
                         f"provider {name!r}: environment variable {cfg.api_key_env} is not set"
                     )
                 key = SecretStr(env[cfg.api_key_env])
-            built[name] = OpenAICompatibleProvider(name, cfg.base_url, key, cfg.timeout_s)
+            if isinstance(cfg, AnthropicConfig):
+                from unified_ai.providers.anthropic_provider import (  # noqa: PLC0415 - optional extra
+                    AnthropicProvider,
+                )
+
+                built[name] = AnthropicProvider(
+                    name,
+                    key,
+                    timeout_s=cfg.timeout_s,
+                    refusal_fallbacks="default" if cfg.refusal_fallbacks else None,
+                )
+            else:
+                built[name] = OpenAICompatibleProvider(name, cfg.base_url, key, cfg.timeout_s)
         return built
 
     def build_router(self, environ: Mapping[str, str] | None = None) -> Router:

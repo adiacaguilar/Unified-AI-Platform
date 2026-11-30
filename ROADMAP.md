@@ -13,8 +13,12 @@ Items move to ✅ only when implemented and tested.
 - ✅ FastAPI gateway with OpenAI-compatible endpoints, hashed API keys, per-key rate limits, size limits, JSON access log
 - ✅ Container image with CI smoke test and vulnerability scan
 
-## Phase 3 — Production readiness 🔜
-- Native Anthropic provider (Messages API)
-- Cost-aware routing (per-target price table, cost per attempt)
+## Phase 3 — Production readiness ✅ (v0.3.0)
+- ✅ Native Claude provider on the official SDK, with server-side refusal fallbacks on by default
+- ✅ Cost-aware routing (per-target prices, cost per attempt/request, cheapest-first ordering)
+
+## Future (unscheduled)
 - Streaming and an async router
 - OpenTelemetry traces and metrics per attempt
+- Shared (multi-replica) rate-limit and breaker state
+- Gemini provider
