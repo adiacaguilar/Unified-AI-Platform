@@ -43,25 +43,13 @@ class AnthropicConfig(BaseModel):
     api_key_env: str | None = Field(default=None, pattern=r"^[A-Z_][A-Z0-9_]*$")
     """Optional; without it the SDK resolves credentials itself (env vars or `ant` profile)."""
     timeout_s: float = Field(default=600.0, gt=0, le=3600)
+    refusal_fallbacks: bool = True
+    """Server-side refusal fallbacks (on by default for current Claude models)."""
 
 
 ProviderConfig = Annotated[
     EchoProviderConfig | OpenAICompatibleConfig | AnthropicConfig, Field(discriminator="type")
 ]
-
-
-class GatewayConfig(BaseModel):
-    """HTTP gateway settings. API keys are stored only as ``sha256:<hex>`` hashes."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    keys: dict[
-        Annotated[str, Field(pattern=NAME)], Annotated[str, Field(pattern=r"^sha256:[0-9a-f]{64}$")]
-    ] = Field(default_factory=dict)
-    allow_unauthenticated: bool = False
-    requests_per_minute: int = Field(default=60, ge=1, le=100_000)
-    burst: int = Field(default=10, ge=1, le=10_000)
-    max_body_bytes: int = Field(default=1_000_000, ge=1_024, le=50_000_000)
 
 
 class GatewayConfig(BaseModel):
@@ -115,7 +103,12 @@ class PlatformConfig(BaseModel):
                     AnthropicProvider,
                 )
 
-                built[name] = AnthropicProvider(name, key, timeout_s=cfg.timeout_s)
+                built[name] = AnthropicProvider(
+                    name,
+                    key,
+                    timeout_s=cfg.timeout_s,
+                    refusal_fallbacks="default" if cfg.refusal_fallbacks else None,
+                )
             else:
                 built[name] = OpenAICompatibleProvider(name, cfg.base_url, key, cfg.timeout_s)
         return built

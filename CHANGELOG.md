@@ -4,6 +4,13 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow SemVer (pre-1.0: minor
 versions may break APIs).
 
+## [0.3.0] - 2026-11-30
+### Added
+- `AnthropicProvider` (`anthropic` extra) and `type = "anthropic"` config, with server-side refusal fallbacks on by default (`refusal_fallbacks`).
+- `Target.input_usd_per_mtok` / `output_usd_per_mtok`, `Attempt.cost_usd`, `RoutedResponse.cost_usd`, `Router.cheapest_first`.
+### Changed
+- `unified-ai routes` omits unset target fields.
+
 ## [0.2.0] - 2026-11-30
 ### Added
 - Tool calling: `ToolSpec`, `ToolCall`, `tool` role, `ChatRequest.tools`, `ChatResponse.tool_calls`; OpenAI wire mapping in both directions.

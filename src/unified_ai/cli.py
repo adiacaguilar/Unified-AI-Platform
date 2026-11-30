@@ -77,30 +77,6 @@ def _hash_key(_: argparse.Namespace) -> int:
     return 0
 
 
-def _serve(args: argparse.Namespace) -> int:
-    try:
-        import uvicorn  # noqa: PLC0415 - optional 'gateway' extra, imported on demand
-
-        from unified_ai.gateway import create_app  # noqa: PLC0415
-    except ImportError as exc:
-        raise UnifiedAIError(
-            "the gateway needs the 'gateway' extra: uv sync --extra gateway"
-        ) from exc
-    cfg = _load(args.config)
-    configure_logging("INFO", sys.stderr)
-    app = create_app(cfg.build_router(), cfg.gateway)
-    uvicorn.run(app, host=args.host, port=args.port, log_level="info")  # pragma: no cover
-    return 0  # pragma: no cover
-
-
-def _hash_key(_: argparse.Namespace) -> int:
-    raw = sys.stdin.readline().strip()
-    if not raw:
-        raise UnifiedAIError("provide the API key on stdin")
-    print(hash_key(raw))
-    return 0
-
-
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="unified-ai", description="Unified model access")
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")

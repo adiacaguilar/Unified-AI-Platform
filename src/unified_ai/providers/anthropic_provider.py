@@ -10,7 +10,12 @@ Mapping onto the provider-neutral contract:
 * ``temperature`` is **not sent**: current Claude models reject sampling parameters with a
   400, so it is ignored rather than turned into a guaranteed failure;
 * the SDK's own retries are disabled (``max_retries=0``): the router owns retry, backoff,
-  fallback and circuit breaking, and nested retries would multiply attempts.
+  fallback and circuit breaking, and nested retries would multiply attempts;
+* **server-side refusal fallbacks are on by default** (``refusal_fallbacks="default"``): if a
+  current Claude model declines a request, the API re-runs it on a fallback model chosen by
+  refusal category within the same call. ``fallback`` content blocks are skipped and
+  ``ChatResponse.model`` reports the model that actually served the answer. Pass
+  ``refusal_fallbacks=None`` to opt out (e.g. for models or platforms without the feature).
 
 Credentials resolve the SDK's usual way (``ANTHROPIC_API_KEY``, ``ANTHROPIC_AUTH_TOKEN``,
 an ``ant auth login`` profile) unless an explicit key is passed.
@@ -18,7 +23,7 @@ an ``ant auth login`` profile) unless an explicit key is passed.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import SecretStr
 
@@ -36,6 +41,7 @@ if TYPE_CHECKING:
     import anthropic
 
 DEFAULT_MAX_TOKENS = 16_000
+FALLBACK_BETA = "server-side-fallback-2026-07-01"
 
 
 def _retry_after(exc: Any) -> float | None:
@@ -86,8 +92,10 @@ class AnthropicProvider:
         *,
         timeout_s: float = 600.0,
         default_max_tokens: int = DEFAULT_MAX_TOKENS,
+        refusal_fallbacks: Literal["default"] | None = "default",
         client: anthropic.Anthropic | None = None,
     ) -> None:
+        self._fallbacks = refusal_fallbacks
         try:
             import anthropic  # noqa: PLC0415 - optional extra
         except ImportError as exc:  # pragma: no cover - exercised only without the extra
@@ -125,7 +133,12 @@ class AnthropicProvider:
                 for t in request.tools
             ]
         try:
-            msg = self._client.messages.create(**params)
+            if self._fallbacks is not None:
+                msg = self._client.beta.messages.create(
+                    **params, betas=[FALLBACK_BETA], fallbacks=self._fallbacks
+                )
+            else:
+                msg = self._client.messages.create(**params)
         except Exception as exc:
             raise self._classify(exc) from exc
         text, calls = [], []

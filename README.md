@@ -7,8 +7,8 @@
 the platform resolves it to an ordered list of provider/model targets and handles retries,
 backoff, `Retry-After`, fallback and circuit breaking, recording every attempt it made.
 
-> **Status: pre-alpha (v0.2.0).** The provider contract (including tool calling), an OpenAI-compatible
-> HTTP provider, the reliability router, TOML configuration and an authenticated, rate-limited
+> **Status: pre-alpha (v0.3.0).** The provider contract (including tool calling), an OpenAI-compatible
+> HTTP provider, a native Claude provider, cost-aware routing, the reliability router, TOML configuration and an authenticated, rate-limited
 > OpenAI-compatible HTTP gateway with a container image are implemented and tested. Streaming and
 > async are not. See [Implementation status](#implementation-status).
 
@@ -32,6 +32,8 @@ project puts it in one tested place, behind a provider-neutral contract.
 
 - **`ChatModel` protocol** — the single interface every backend implements.
 - **`OpenAICompatibleProvider`** — OpenAI, LM Studio, vLLM, llama.cpp server, Ollama (OpenAI API).
+- **`AnthropicProvider`** (`anthropic` extra) — Claude via the official SDK, with server-side refusal fallbacks on by default.
+- **Cost-aware routing** — per-target token prices, cost per attempt and per request, `cheapest_first()`.
 - **Error taxonomy** — every HTTP status / transport failure classified as retryable or not.
 - **Router** — ordered fallback, bounded full-jitter backoff, `Retry-After` (capped), per-provider circuit breakers, full attempt trail.
 - **Tool calling** — `ToolSpec` / `ToolCall` / `tool` messages in the contract, mapped to and from the OpenAI wire format.
@@ -52,7 +54,8 @@ project puts it in one tested place, behind a provider-neutral contract.
 | HTTP gateway: auth, rate limiting, size limits, access log | ✅ Implemented, tested (ASGI test client + live run) |
 | Container image (non-root, read-only FS, Trivy scan in CI) | ✅ Implemented, CI-built and smoke-tested |
 | Streaming responses, async router | ⏳ Planned |
-| Native Anthropic / Gemini providers | ⏳ Planned |
+| Native Claude provider (official SDK) with refusal fallbacks | ✅ Implemented, tested against the SDK over a mock transport |
+| Cost-aware routing | ✅ Implemented, tested |
 
 ## Architecture
 
@@ -71,7 +74,7 @@ Details: **[ARCHITECTURE.md](ARCHITECTURE.md)**.
 
 ## Technology stack
 
-Python 3.12+ · Pydantic v2 · httpx · FastAPI + uvicorn (optional `gateway` extra) · Docker · stdlib `tomllib` · uv · Ruff · mypy (strict) · pytest · GitHub Actions · CodeQL
+Python 3.12+ · Pydantic v2 · httpx · anthropic SDK (optional) · FastAPI + uvicorn (optional `gateway` extra) · Docker · stdlib `tomllib` · uv · Ruff · mypy (strict) · pytest · GitHub Actions · CodeQL
 
 ## Installation
 
@@ -95,6 +98,28 @@ Against a local model server (e.g. LM Studio on `127.0.0.1:1234`), edit the mode
 ```bash
 uv run unified-ai --config examples/platform.toml chat "Explain circuit breakers in one sentence."
 ```
+
+### Claude (native provider)
+
+```bash
+uv sync --extra anthropic   # credentials: ANTHROPIC_API_KEY or an `ant auth login` profile
+```
+
+```toml
+[providers.claude]
+type = "anthropic"            # refusal_fallbacks = true by default
+
+[[routes.default]]
+provider = "claude"
+model = "claude-opus-5-5"
+input_usd_per_mtok = 4.0
+output_usd_per_mtok = 20.0
+```
+
+- **Refusal fallbacks are on by default.** If a current Claude model declines a request, the API re-runs it on a fallback model chosen by refusal category, inside the same call (beta `server-side-fallback-2026-07-01`, `fallbacks: "default"`). `ChatResponse.model` reports which model actually answered. Set `refusal_fallbacks = false` to opt out.
+- `temperature` is not sent, because current Claude models reject sampling parameters.
+- The SDK's own retries are disabled, so the router's retry, fallback and circuit-breaker policy is the only one in effect.
+- Every test runs the real SDK over a mock transport. No live Claude call has been made by this project's tests (that would need an API key and costs money).
 
 ## Runnable example
 

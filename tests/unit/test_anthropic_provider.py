@@ -41,14 +41,18 @@ def message(content: list[dict[str, Any]], stop: str = "end_turn") -> dict[str, 
     }
 
 
-def provider(handler: Callable[[httpx2.Request], httpx2.Response]) -> AnthropicProvider:
+def provider(
+    handler: Callable[[httpx2.Request], httpx2.Response], *, fallbacks: bool = True
+) -> AnthropicProvider:
     client = anthropic.Anthropic(
         api_key="test-key",
         base_url="http://anthropic.test",
         max_retries=0,
         http_client=anthropic.DefaultHttpxClient(transport=httpx2.MockTransport(handler)),
     )
-    return AnthropicProvider("claude", client=client)
+    return AnthropicProvider(
+        "claude", client=client, refusal_fallbacks="default" if fallbacks else None
+    )
 
 
 def test_request_mapping_and_text_response() -> None:
@@ -236,7 +240,7 @@ def test_unknown_exceptions_propagate_unchanged() -> None:
             def create(**_: Any) -> None:
                 raise RuntimeError("bug in caller")
 
-    p = AnthropicProvider("claude", client=Broken())  # type: ignore[arg-type]
+    p = AnthropicProvider("claude", client=Broken(), refusal_fallbacks=None)  # type: ignore[arg-type]
     with pytest.raises(RuntimeError, match="bug in caller"):
         p.complete(ChatRequest.from_prompt(MODEL, "x"))
 
@@ -253,3 +257,35 @@ def test_malformed_tool_input_is_a_format_error() -> None:
     )
     with pytest.raises((ResponseFormatError, ValueError)):
         p.complete(ChatRequest.from_prompt(MODEL, "x"))
+
+
+def test_refusal_fallbacks_on_by_default_and_served_model_reported() -> None:
+    seen: list[httpx2.Request] = []
+
+    def handler(req: httpx2.Request) -> httpx2.Response:
+        seen.append(req)
+        body = message(
+            [
+                {"type": "fallback", "from": {"model": MODEL}, "to": {"model": "claude-opus-4-8"}},
+                {"type": "text", "text": "answered by the fallback"},
+            ]
+        )
+        body["model"] = "claude-opus-4-8"
+        return httpx2.Response(200, json=body)
+
+    resp = provider(handler).complete(ChatRequest.from_prompt(MODEL, "x"))
+    assert seen[0].headers["anthropic-beta"] == "server-side-fallback-2026-07-01"
+    assert json.loads(seen[0].content)["fallbacks"] == "default"
+    assert (resp.content, resp.model) == ("answered by the fallback", "claude-opus-4-8")
+
+
+def test_refusal_fallbacks_can_be_disabled() -> None:
+    seen: list[httpx2.Request] = []
+
+    def handler(req: httpx2.Request) -> httpx2.Response:
+        seen.append(req)
+        return httpx2.Response(200, json=message([{"type": "text", "text": "ok"}]))
+
+    provider(handler, fallbacks=False).complete(ChatRequest.from_prompt(MODEL, "x"))
+    assert "anthropic-beta" not in seen[0].headers
+    assert "fallbacks" not in json.loads(seen[0].content)

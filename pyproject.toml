@@ -1,6 +1,6 @@
 [project]
 name = "unified-ai-platform"
-version = "0.2.0"
+version = "0.3.0"
 description = "Provider-agnostic model interface with routing, fallback and retries."
 readme = "README.md"
 license = "Apache-2.0"

@@ -70,3 +70,14 @@ def test_config_builds_anthropic_provider() -> None:
     )
     built = cfg.build_providers({"MY_KEY": "sk-ant-test"})
     assert isinstance(built["claude"], AnthropicProvider)
+    assert built["claude"]._fallbacks == "default"
+    off = PlatformConfig.model_validate(
+        {
+            "providers": {
+                "claude": {"type": "anthropic", "refusal_fallbacks": False, "api_key_env": "K"}
+            },
+            "routes": {"r": [{"provider": "claude", "model": "m"}]},
+        }
+    )
+    built_off = off.build_providers({"K": "sk-ant-test"})["claude"]
+    assert built_off._fallbacks is None  # type: ignore[attr-defined]
