@@ -1,0 +1,34 @@
+# Unified AI Platform configuration.
+# Secrets are never written here: `api_key_env` names an environment variable.
+
+[providers.local]
+type = "openai_compatible"
+base_url = "http://127.0.0.1:1234/v1"   # LM Studio / vLLM / llama.cpp / Ollama (OpenAI API)
+timeout_s = 120
+
+[providers.openai]
+type = "openai_compatible"
+base_url = "https://api.openai.com/v1"
+api_key_env = "OPENAI_API_KEY"
+
+[providers.offline]
+type = "echo"
+prefix = "[offline echo] "
+
+# Try the local model first; fall back to an offline echo so the demo always answers.
+[[routes.default]]
+provider = "local"
+model = "qwen3-8b"
+
+[[routes.default]]
+provider = "offline"
+model = "echo"
+
+[retry]
+max_attempts = 2
+base_delay_s = 0.2
+max_delay_s = 2.0
+
+[breaker]
+failure_threshold = 3
+reset_timeout_s = 30
