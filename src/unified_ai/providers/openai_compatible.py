@@ -7,6 +7,7 @@ router can decide whether to retry, fall back or stop.
 
 from __future__ import annotations
 
+import json
 import logging
 from typing import Any
 
@@ -22,13 +23,24 @@ from unified_ai.errors import (
     RateLimitError,
     ResponseFormatError,
 )
-from unified_ai.types import ChatRequest, ChatResponse, Usage
+from unified_ai.types import ChatRequest, ChatResponse, Message, ToolCall, Usage
 
 logger = logging.getLogger(__name__)
 
 
+class _WireFunction(BaseModel):
+    name: str
+    arguments: str = "{}"
+
+
+class _WireToolCall(BaseModel):
+    id: str
+    function: _WireFunction
+
+
 class _WireMessage(BaseModel):
     content: str | None = None
+    tool_calls: list[_WireToolCall] | None = None
 
 
 class _WireChoice(BaseModel):
@@ -45,6 +57,33 @@ class _WireResponse(BaseModel):
     model: str | None = None
     choices: list[_WireChoice]
     usage: _WireUsage | None = None
+
+
+def _message_to_wire(m: Message) -> dict[str, Any]:
+    wire: dict[str, Any] = {"role": m.role, "content": m.content}
+    if m.tool_calls:
+        wire["content"] = m.content or None
+        wire["tool_calls"] = [
+            {
+                "id": c.id,
+                "type": "function",
+                "function": {"name": c.name, "arguments": json.dumps(c.arguments)},
+            }
+            for c in m.tool_calls
+        ]
+    if m.tool_call_id is not None:
+        wire["tool_call_id"] = m.tool_call_id
+    return wire
+
+
+def _decode_tool_calls(calls: list[_WireToolCall] | None) -> tuple[ToolCall, ...]:
+    decoded = []
+    for c in calls or []:
+        args = json.loads(c.function.arguments or "{}")
+        if not isinstance(args, dict):
+            raise TypeError("tool arguments must be a JSON object")
+        decoded.append(ToolCall(id=c.id, name=c.function.name, arguments=args))
+    return tuple(decoded)
 
 
 def _retry_after(response: httpx.Response) -> float | None:
@@ -79,8 +118,12 @@ class OpenAICompatibleProvider:
     def complete(self, request: ChatRequest) -> ChatResponse:
         body: dict[str, Any] = {
             "model": request.model,
-            "messages": [m.model_dump() for m in request.messages],
+            "messages": [_message_to_wire(m) for m in request.messages],
         }
+        if request.tools:
+            body["tools"] = [
+                {"type": "function", "function": t.model_dump()} for t in request.tools
+            ]
         if request.max_tokens is not None:
             body["max_tokens"] = request.max_tokens
         if request.temperature is not None:
@@ -105,7 +148,8 @@ class OpenAICompatibleProvider:
         try:
             wire = _WireResponse.model_validate_json(response.content)
             choice = wire.choices[0]
-        except (ValidationError, IndexError) as exc:
+            tool_calls = _decode_tool_calls(choice.message.tool_calls)
+        except (ValidationError, IndexError, ValueError, TypeError) as exc:
             raise ResponseFormatError("unexpected response schema", provider=self._name) from exc
         usage = wire.usage or _WireUsage()
         return ChatResponse(
@@ -113,6 +157,7 @@ class OpenAICompatibleProvider:
             model=wire.model or request.model,
             content=choice.message.content or "",
             finish_reason=choice.finish_reason,
+            tool_calls=tool_calls,
             usage=Usage(
                 prompt_tokens=usage.prompt_tokens, completion_tokens=usage.completion_tokens
             ),

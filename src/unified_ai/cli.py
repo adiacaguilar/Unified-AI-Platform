@@ -13,6 +13,8 @@ from dataclasses import asdict
 from unified_ai import __version__
 from unified_ai.config import PlatformConfig
 from unified_ai.errors import UnifiedAIError
+from unified_ai.keys import hash_key
+from unified_ai.logging_config import configure_logging
 from unified_ai.types import ChatRequest
 
 
@@ -46,6 +48,30 @@ def _routes(args: argparse.Namespace) -> int:
     return 0
 
 
+def _serve(args: argparse.Namespace) -> int:
+    try:
+        import uvicorn  # noqa: PLC0415 - optional 'gateway' extra, imported on demand
+
+        from unified_ai.gateway import create_app  # noqa: PLC0415
+    except ImportError as exc:
+        raise UnifiedAIError(
+            "the gateway needs the 'gateway' extra: uv sync --extra gateway"
+        ) from exc
+    cfg = _load(args.config)
+    configure_logging("INFO", sys.stderr)
+    app = create_app(cfg.build_router(), cfg.gateway)
+    uvicorn.run(app, host=args.host, port=args.port, log_level="info")  # pragma: no cover
+    return 0  # pragma: no cover
+
+
+def _hash_key(_: argparse.Namespace) -> int:
+    raw = sys.stdin.readline().strip()
+    if not raw:
+        raise UnifiedAIError("provide the API key on stdin")
+    print(hash_key(raw))
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="unified-ai", description="Unified model access")
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
@@ -58,6 +84,12 @@ def build_parser() -> argparse.ArgumentParser:
     chat.set_defaults(func=_chat)
     routes = sub.add_parser("routes", help="print configured routes")
     routes.set_defaults(func=_routes)
+    serve = sub.add_parser("serve", help="run the OpenAI-compatible HTTP gateway")
+    serve.add_argument("--host", default="127.0.0.1")
+    serve.add_argument("--port", type=int, default=8080)
+    serve.set_defaults(func=_serve)
+    hk = sub.add_parser("hash-key", help="read an API key on stdin, print its config hash")
+    hk.set_defaults(func=_hash_key)
     return parser
 
 

@@ -1,0 +1,65 @@
+name: Container
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  image:
+    name: Build, smoke-test and scan gateway image
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Build image
+        run: docker build -t unified-ai:ci .
+      - name: Run gateway with an ephemeral key and offline routes
+        run: |
+          KEY="$(openssl rand -hex 24)"
+          echo "::add-mask::$KEY"
+          echo "KEY=$KEY" >> "$GITHUB_ENV"
+          HASH="sha256:$(printf '%s' "$KEY" | sha256sum | cut -d' ' -f1)"
+          mkdir -p "$RUNNER_TEMP/cfg"
+          cat > "$RUNNER_TEMP/cfg/platform.toml" <<TOML
+          [providers.offline]
+          type = "echo"
+          [[routes.default]]
+          provider = "offline"
+          model = "echo"
+          [gateway.keys]
+          ci = "$HASH"
+          TOML
+          docker run -d --name gw -p 8080:8080 --read-only --cap-drop ALL \
+            --security-opt no-new-privileges \
+            -v "$RUNNER_TEMP/cfg/platform.toml:/config/platform.toml:ro" unified-ai:ci
+          for _ in $(seq 1 30); do curl -fsS http://127.0.0.1:8080/healthz && break; sleep 1; done
+      - name: Smoke test
+        run: |
+          test "$(docker exec gw id -u)" = "10001"
+          code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/v1/models)
+          test "$code" = "401"
+          curl -fsS http://127.0.0.1:8080/v1/chat/completions \
+            -H "Authorization: Bearer $KEY" -H 'content-type: application/json' \
+            -d '{"model":"default","messages":[{"role":"user","content":"ping"}]}' \
+            | python3 -c "import json,sys; r=json.load(sys.stdin); assert r['choices'][0]['message']['content']=='ping', r"
+      - name: Container logs
+        if: always()
+        run: docker logs gw || true
+      - name: Vulnerability scan (Trivy)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25  # v0.36.0 (SHA-pinned: versions <0.35.0 were compromised, GHSA-69fq-xp46-6x23)
+        with:
+          image-ref: unified-ai:ci
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"

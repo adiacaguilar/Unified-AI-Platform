@@ -24,9 +24,17 @@ from unified_ai.providers import (
     ScriptedFailureProvider,
 )
 from unified_ai.router import BreakerPolicy, RetryPolicy, RoutedResponse, Router, Target
-from unified_ai.types import Attempt, ChatRequest, ChatResponse, Message, Usage
+from unified_ai.types import (
+    Attempt,
+    ChatRequest,
+    ChatResponse,
+    Message,
+    ToolCall,
+    ToolSpec,
+    Usage,
+)
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 # Library etiquette: emit nothing unless the host application configures logging.
 logging.getLogger(__name__).addHandler(logging.NullHandler())
@@ -57,6 +65,8 @@ __all__ = [
     "Router",
     "ScriptedFailureProvider",
     "Target",
+    "ToolCall",
+    "ToolSpec",
     "UnifiedAIError",
     "UnknownRouteError",
     "Usage",

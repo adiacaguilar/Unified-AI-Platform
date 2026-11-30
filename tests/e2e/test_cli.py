@@ -46,3 +46,33 @@ def test_errors_exit_1_with_message(tmp_path: pathlib.Path) -> None:
     unknown = run("--config", str(EXAMPLES / "offline.toml"), "chat", "x", "--route", "nope")
     assert unknown.returncode == 1
     assert "no route named 'nope'" in unknown.stderr
+
+
+def test_hash_key_reads_stdin() -> None:
+    proc = subprocess.run(
+        [sys.executable, "-m", "unified_ai", "hash-key"],
+        input="sk-demo\n",
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+        env=dict(os.environ),
+    )
+    assert proc.returncode == 0
+    assert proc.stdout.strip().startswith("sha256:")
+    empty = subprocess.run(
+        [sys.executable, "-m", "unified_ai", "hash-key"],
+        input="\n",
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+        env=dict(os.environ),
+    )
+    assert empty.returncode == 1
+
+
+def test_serve_refuses_to_start_without_keys() -> None:
+    proc = run("--config", str(EXAMPLES / "offline.toml"), "serve")
+    assert proc.returncode == 1
+    assert "no API keys" in proc.stderr
