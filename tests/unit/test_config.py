@@ -14,7 +14,7 @@ def write(tmp_path: pathlib.Path, text: str) -> pathlib.Path:
 
 
 def test_example_configs_are_valid() -> None:
-    for name in ("platform.toml", "offline.toml"):
+    for name in ("platform.toml", "offline.toml", "gateway.toml"):
         cfg = PlatformConfig.load(EXAMPLES / name)
         assert "default" in cfg.routes
 

@@ -1,0 +1,24 @@
+# Gateway in front of a local model server with an offline fallback.
+# Generate a key hash:  echo "your-secret-key" | uv run unified-ai hash-key
+[providers.local]
+type = "openai_compatible"
+base_url = "http://127.0.0.1:1234/v1"
+timeout_s = 120
+
+[providers.offline]
+type = "echo"
+
+[[routes.default]]
+provider = "local"
+model = "qwen3.6-35b-a3b-mlx"
+
+[[routes.default]]
+provider = "offline"
+model = "echo"
+
+[gateway]
+requests_per_minute = 60
+burst = 10
+
+[gateway.keys]
+# key_id = "sha256:<64 hex chars>"  (never put the raw key here)

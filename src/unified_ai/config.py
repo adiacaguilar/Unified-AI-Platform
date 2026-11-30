@@ -40,6 +40,20 @@ class OpenAICompatibleConfig(BaseModel):
 ProviderConfig = Annotated[EchoProviderConfig | OpenAICompatibleConfig, Field(discriminator="type")]
 
 
+class GatewayConfig(BaseModel):
+    """HTTP gateway settings. API keys are stored only as ``sha256:<hex>`` hashes."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    keys: dict[
+        Annotated[str, Field(pattern=NAME)], Annotated[str, Field(pattern=r"^sha256:[0-9a-f]{64}$")]
+    ] = Field(default_factory=dict)
+    allow_unauthenticated: bool = False
+    requests_per_minute: int = Field(default=60, ge=1, le=100_000)
+    burst: int = Field(default=10, ge=1, le=10_000)
+    max_body_bytes: int = Field(default=1_000_000, ge=1_024, le=50_000_000)
+
+
 class PlatformConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -47,6 +61,7 @@ class PlatformConfig(BaseModel):
     routes: dict[Annotated[str, Field(pattern=NAME)], list[Target]] = Field(min_length=1)
     retry: RetryPolicy = Field(default_factory=RetryPolicy)
     breaker: BreakerPolicy = Field(default_factory=BreakerPolicy)
+    gateway: GatewayConfig = Field(default_factory=GatewayConfig)
 
     @classmethod
     def load(cls, path: pathlib.Path) -> PlatformConfig:

@@ -7,9 +7,10 @@
 the platform resolves it to an ordered list of provider/model targets and handles retries,
 backoff, `Retry-After`, fallback and circuit breaking, recording every attempt it made.
 
-> **Status: pre-alpha (v0.1.0).** The provider contract, an OpenAI-compatible HTTP provider, the
-> reliability router and TOML configuration are implemented and tested. Streaming, tool calling,
-> async and an HTTP gateway are not. See [Implementation status](#implementation-status).
+> **Status: pre-alpha (v0.2.0).** The provider contract (including tool calling), an OpenAI-compatible
+> HTTP provider, the reliability router, TOML configuration and an authenticated, rate-limited
+> OpenAI-compatible HTTP gateway with a container image are implemented and tested. Streaming and
+> async are not. See [Implementation status](#implementation-status).
 
 ## The engineering problem
 
@@ -33,7 +34,9 @@ project puts it in one tested place, behind a provider-neutral contract.
 - **`OpenAICompatibleProvider`** — OpenAI, LM Studio, vLLM, llama.cpp server, Ollama (OpenAI API).
 - **Error taxonomy** — every HTTP status / transport failure classified as retryable or not.
 - **Router** — ordered fallback, bounded full-jitter backoff, `Retry-After` (capped), per-provider circuit breakers, full attempt trail.
-- **TOML config** — providers, routes, retry and breaker policy; secrets only by env-var reference.
+- **Tool calling** — `ToolSpec` / `ToolCall` / `tool` messages in the contract, mapped to and from the OpenAI wire format.
+- **HTTP gateway** (`[gateway]` extra) — OpenAI-compatible `/v1/chat/completions` and `/v1/models`; SHA-256-hashed API keys checked in constant time; per-key token-bucket rate limits; body-size limit; JSON access log without prompt content; non-root container image.
+- **TOML config** — providers, routes, retry and breaker policy, gateway keys; secrets only by env-var reference or hash.
 - **Offline providers** — `EchoProvider` and `ScriptedFailureProvider` for deterministic tests and demos.
 
 ## Implementation status
@@ -45,8 +48,10 @@ project puts it in one tested place, behind a provider-neutral contract.
 | Router: retry, backoff, Retry-After, fallback | ✅ Implemented, tested |
 | Circuit breaker (closed/open/half-open) | ✅ Implemented, tested |
 | TOML configuration + CLI | ✅ Implemented, e2e-tested |
-| Streaming responses, tool/function calling | ⏳ Planned |
-| Async API, HTTP gateway (FastAPI), auth, rate limiting | ⏳ Planned |
+| Tool / function calling in the contract | ✅ Implemented, tested (+ verified live against LM Studio) |
+| HTTP gateway: auth, rate limiting, size limits, access log | ✅ Implemented, tested (ASGI test client + live run) |
+| Container image (non-root, read-only FS, Trivy scan in CI) | ✅ Implemented, CI-built and smoke-tested |
+| Streaming responses, async router | ⏳ Planned |
 | Native Anthropic / Gemini providers | ⏳ Planned |
 
 ## Architecture
@@ -66,7 +71,7 @@ Details: **[ARCHITECTURE.md](ARCHITECTURE.md)**.
 
 ## Technology stack
 
-Python 3.12+ · Pydantic v2 · httpx · stdlib `tomllib` · uv · Ruff · mypy (strict) · pytest · GitHub Actions · CodeQL
+Python 3.12+ · Pydantic v2 · httpx · FastAPI + uvicorn (optional `gateway` extra) · Docker · stdlib `tomllib` · uv · Ruff · mypy (strict) · pytest · GitHub Actions · CodeQL
 
 ## Installation
 
@@ -122,6 +127,25 @@ assert [a.ok for a in routed.attempts] == [False, True]
 
 `uv run python examples/fallback_demo.py` shows retry → fallback → open circuit across three requests.
 
+### HTTP gateway
+
+```bash
+uv sync --extra gateway
+echo "my-secret-key" | uv run unified-ai hash-key          # → sha256:… ; put it under [gateway.keys]
+uv run unified-ai --config examples/gateway.toml serve      # binds 127.0.0.1:8080 by default
+curl -s localhost:8080/v1/chat/completions -H "Authorization: Bearer my-secret-key" \
+  -H 'content-type: application/json' \
+  -d '{"model":"default","messages":[{"role":"user","content":"hi"}]}'
+```
+
+Any OpenAI SDK can point its `base_url` at the gateway. Container: `docker build -t unified-ai .` then
+mount your config at `/config/platform.toml`.
+
+Verified on 2026-11-30 against a local LM Studio (`qwen3.6-35b-a3b-mlx`): a full tool-calling round
+trip (`examples/tool_calling_live.py`), and gateway requests with 401 for missing keys and JSON access
+logs that contain no prompt text. Reasoning models spend part of `max_tokens` on hidden reasoning, so
+give them a generous budget.
+
 ## Testing
 
 ```bash
@@ -143,7 +167,9 @@ See [ROADMAP.md](ROADMAP.md).
 
 ## Known limitations
 
-- Synchronous only; no streaming.
+- Synchronous only; no streaming (`stream=true` is rejected with 400).
+- Gateway rate limits and breaker state are per process, not shared across replicas.
+- Model `reasoning_content` is not surfaced in responses.
 - Circuit breaker state is per-process (not shared across replicas).
 - `Retry-After` in HTTP-date form is ignored (computed backoff is used instead).
 - Retries on timeouts can duplicate work at the provider (and cost, for paid APIs).

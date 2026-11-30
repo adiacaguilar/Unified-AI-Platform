@@ -1,6 +1,6 @@
 # Architecture — Unified AI Platform
 
-> Describes the implementation at **v0.1.0**. Sections marked *Planned* are not implemented.
+> Describes the implementation at **v0.2.0**. Sections marked *Planned* are not implemented.
 
 ## 1. Purpose and scope
 
@@ -20,9 +20,13 @@ not yet run as a network service.
 | `circuit.py` | Thread-safe circuit breaker |
 | `router.py` | Route resolution, retry/backoff, fallback, breaker integration, attempt recording |
 | `config.py` | TOML → validated `PlatformConfig` → providers + router |
-| `cli.py` | `unified-ai chat | routes` |
+| `keys.py` | API-key hashing and constant-time matching (no optional dependencies) |
+| `ratelimit.py` | Thread-safe per-key token bucket |
+| `gateway.py` | FastAPI app: OpenAI wire-format translation, auth dependency, error mapping, access log |
+| `logging_config.py` | JSON log formatter used by `serve` |
+| `cli.py` | `unified-ai chat | routes | serve | hash-key` |
 
-Dependency direction: `cli → config → router → {circuit, providers} → errors → types`. `types` imports nothing from the package; there are no import cycles, including type-only ones.
+Dependency direction: `cli → {gateway → {keys, ratelimit}} → config → router → {circuit, providers} → errors → types`. Only `gateway` imports FastAPI; the core library works without the extra. `types` imports nothing from the package; there are no import cycles, including type-only ones.
 
 ## 3. Request flow
 
@@ -95,6 +99,9 @@ Configuration (`examples/platform.toml`): `[providers.<name>]` (`type = "echo" |
 | Provider responses | Untrusted | Parsed against a Pydantic schema; malformed → `ResponseFormatError` |
 | Error messages / logs | May reach operators | Contain HTTP status and error class only, never response bodies (which can echo prompts); a test enforces this |
 | Prompts | User data | Not logged by the library |
+| Gateway clients | Untrusted | Bearer key required on `/v1/*`; stored as SHA-256 only; constant-time comparison over all keys; per-key rate limit; 1 MB default body limit; strict request validation; startup refused without keys unless `allow_unauthenticated = true` |
+| Gateway logs | Operator | IDs, status and latency only; tests and the live run confirm prompts and keys are absent |
+| Container | — | Non-root UID, read-only root FS in CI, all capabilities dropped, Trivy scan |
 | Transport | — | TLS verification is httpx's default (on). Plain `http://` is permitted for localhost model servers; the operator is responsible for not using it across networks |
 
 ## 7. Operational considerations
@@ -103,15 +110,41 @@ Configuration (`examples/platform.toml`): `[providers.<name>]` (`type = "echo" |
 - Retrying timeouts may duplicate provider-side work and cost; set `max_attempts = 1` for expensive, non-idempotent use.
 - `Attempt` records (provider, model, error class, latency) are returned to the caller for metrics/tracing.
 
-## 8. Planned architecture
+## 8. HTTP gateway (implemented in v0.2.0)
+
+```mermaid
+sequenceDiagram
+    participant C as Client (any OpenAI SDK)
+    participant M as Middleware
+    participant A as Authenticator
+    participant G as /v1/chat/completions
+    participant R as Router
+    C->>M: POST + Bearer key
+    M->>M: content-length > max_body_bytes? → 413
+    M->>A: dependency
+    A->>A: sha256(key) vs every stored hash (constant time) → 401
+    A->>A: token bucket for key_id → 429 + Retry-After
+    A->>G: key_id
+    G->>G: OpenAI body → ChatRequest (stream/n>1 → 400)
+    G->>R: complete()
+    R-->>G: RoutedResponse | UnknownRoute→404 | InvalidRequest→400 | AllFailed→502
+    G-->>C: OpenAI chat.completion + x_unified_ai.attempts
+    M->>M: access log: request_id, key_id, path, status, latency (no content)
+```
+
+Container: multi-stage build with uv, runtime as UID 10001, no shell for the user, CI runs it with
+`--read-only --cap-drop ALL --security-opt no-new-privileges` and scans it with Trivy (HIGH/CRITICAL, fixed vulns fail the build).
+
+## 9. Planned architecture
 
 ```mermaid
 flowchart LR
-    C[Clients] --> GW[HTTP gateway<br/><i>planned</i>]
-    GW --> AUTH[Auth + per-tenant rate limits<br/><i>planned</i>]
-    AUTH --> R[Router]
+    C[Clients] --> GW[Gateway]
+    GW --> R[Router]
     R --> P[(Providers)]
     R --> OBS[OpenTelemetry<br/><i>planned</i>]
+    GW --> SH[(Shared rate-limit / breaker state<br/><i>planned</i>)]
+    R --> ST[Streaming + async<br/><i>planned</i>]
 ```
 
 Decisions: [`docs/design-decisions/`](docs/design-decisions/).
