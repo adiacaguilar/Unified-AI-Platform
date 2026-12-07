@@ -18,7 +18,7 @@ dependencies = ["pydantic>=2.9,<3", "httpx>=0.27,<1"]
 
 [project.optional-dependencies]
 gateway = ["fastapi>=0.115,<1", "uvicorn>=0.32,<1"]
-anthropic = ["anthropic>=1.0,<2"]
+anthropic = ["anthropic>=1.0,<3"]
 
 [project.urls]
 Repository = "https://github.com/adiacaguilar/Unified-AI-Platform"
