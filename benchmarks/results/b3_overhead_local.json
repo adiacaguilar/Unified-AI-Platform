@@ -1,0 +1,9 @@
+{
+  "calls_per_repeat": 20000,
+  "direct_us": 2.7,
+  "machine": "Linux x86_64",
+  "overhead_us": 3.2,
+  "python": "3.12.3",
+  "repeats": 7,
+  "routed_us": 5.9
+}

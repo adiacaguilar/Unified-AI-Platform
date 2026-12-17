@@ -1,6 +1,6 @@
 [project]
 name = "unified-ai-platform"
-version = "0.3.0"
+version = "0.4.0"
 description = "Provider-agnostic model interface with routing, fallback and retries."
 readme = "README.md"
 license = "Apache-2.0"
@@ -46,7 +46,7 @@ packages = ["src/unified_ai"]
 [tool.ruff]
 line-length = 100
 target-version = "py312"
-src = ["src", "tests"]
+src = ["src", "tests", "benchmarks"]
 
 [tool.ruff.lint]
 select = [
@@ -61,12 +61,14 @@ ignore = [
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101", "S311", "S603", "PLR2004", "ARG"]
 "examples/**" = ["T201"]
+"benchmarks/**" = ["T201", "S311", "PLR2004", "INP001"]
 
 [tool.mypy]
 strict = true
 python_version = "3.12"
 plugins = ["pydantic.mypy"]
-files = ["src", "tests", "examples"]
+files = ["src", "tests", "examples", "benchmarks"]
+mypy_path = "benchmarks"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

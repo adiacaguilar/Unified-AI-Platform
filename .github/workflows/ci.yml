@@ -62,6 +62,25 @@ jobs:
           uv pip install --python /tmp/smoke/bin/python dist/*.whl
           /tmp/smoke/bin/unified-ai --version
 
+  benchmarks-reproduce:
+    name: Reproduce published benchmark results
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.12"
+      - name: Re-run B1 and B2 (seeded fault injection, virtual time)
+        run: |
+          uv sync --locked
+          uv run python benchmarks/b1_transient_faults.py
+          uv run python benchmarks/b2_outage.py
+      - name: Results must match the committed ones
+        run: git diff --exit-code benchmarks/results
+
   dependency-audit:
     name: Dependency vulnerability audit
     runs-on: ubuntu-latest

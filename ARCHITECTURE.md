@@ -1,6 +1,6 @@
 # Architecture — Unified AI Platform
 
-> Describes the implementation at **v0.3.0**. Sections marked *Planned* are not implemented.
+> Describes the implementation at **v0.4.0**. Sections marked *Planned* are not implemented.
 
 ## 1. Purpose and scope
 
