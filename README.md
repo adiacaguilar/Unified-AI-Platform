@@ -7,10 +7,33 @@
 the platform resolves it to an ordered list of provider/model targets and handles retries,
 backoff, `Retry-After`, fallback and circuit breaking, recording every attempt it made.
 
-> **Status: pre-alpha (v0.3.0).** The provider contract (including tool calling), an OpenAI-compatible
+> **Status: pre-alpha (v0.4.0).** The provider contract (including tool calling), an OpenAI-compatible
 > HTTP provider, a native Claude provider, cost-aware routing, the reliability router, TOML configuration and an authenticated, rate-limited
 > OpenAI-compatible HTTP gateway with a container image are implemented and tested. Streaming and
 > async are not. See [Implementation status](#implementation-status).
+
+## Measured results
+
+Full method, tables and limitations: **[benchmarks/README.md](benchmarks/README.md)**. The real
+router is driven with seeded fault injection in virtual time, so every number reproduces
+bit-for-bit with no network or API key. CI re-runs B1 and B2 and fails if they drift.
+
+- **Under 20% transient failures on the primary**, an app calling it directly succeeds 80.27% of
+  the time; retry + fallback brings that to 100.00% (95% CI lower bound 99.96%) over 10,000
+  requests, at a cost of 1.24 provider calls per request and p99 1.59 s → 2.38 s.
+- **Retry alone is not enough when a provider is badly degraded**: at 50% failures it still loses
+  12% of requests (88.05%). Fallback recovers them; the breaker then cuts calls per request from
+  1.86 to 1.33 by steering traffic to the backup.
+- **During a 15-minute outage where the primary hangs**, the circuit breaker cuts p95 latency from
+  32.3 s to 1.47 s and calls to the dead provider from 2,690 to 27.
+- **The breaker's cost, measured too**: after the outage ends, traffic returns to the primary
+  17.5 s later on average (max 32 s). Without a breaker, recovery is immediate.
+- Router overhead: about 3 µs per request in-process (machine-dependent, not CI-checked).
+
+[![asciicast](https://img.shields.io/badge/demo-terminal%20recording-0b3d91)](demo/demo.cast)
+Terminal demo: [`demo/demo.cast`](demo/demo.cast), 30 s, recorded from
+[`demo/demo.sh`](demo/demo.sh) (real commands, real output). Play it with
+`asciinema play demo/demo.cast`.
 
 ## The engineering problem
 
@@ -56,6 +79,8 @@ project puts it in one tested place, behind a provider-neutral contract.
 | Streaming responses, async router | ⏳ Planned |
 | Native Claude provider (official SDK) with refusal fallbacks | ✅ Implemented, tested against the SDK over a mock transport |
 | Cost-aware routing | ✅ Implemented, tested |
+| Reliability benchmarks (fault injection, virtual time) | ✅ Implemented, CI re-runs and checks for drift |
+| Benchmarks against live providers, gateway throughput | ⏳ Not measured |
 
 ## Architecture
 
@@ -195,9 +220,13 @@ See [ROADMAP.md](ROADMAP.md).
 - Synchronous only; no streaming (`stream=true` is rejected with 400).
 - Gateway rate limits and breaker state are per process, not shared across replicas.
 - Model `reasoning_content` is not surfaced in responses.
-- Circuit breaker state is per-process (not shared across replicas).
 - `Retry-After` in HTTP-date form is ignored (computed backoff is used instead).
 - Retries on timeouts can duplicate work at the provider (and cost, for paid APIs).
+- The published reliability numbers come from a simulation with a stated failure and latency
+  model, not from load tests against real providers. See the
+  [benchmark limitations](benchmarks/README.md#limitations).
+- The native Claude provider has not been exercised against the live API by this project's tests
+  (only the real SDK over a mock transport).
 
 ## Part of a portfolio
 

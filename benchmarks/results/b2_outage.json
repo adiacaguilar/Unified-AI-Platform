@@ -1,0 +1,146 @@
+{
+  "cells": {
+    "refused/breaker": {
+      "during_outage": {
+        "latency_p50_s": 0.807,
+        "latency_p95_s": 1.323,
+        "latency_p99_s": 1.616,
+        "provider_calls_per_request": 1.0578,
+        "requests": 900,
+        "succeeded": 900,
+        "success_ci95": [
+          0.99575,
+          1.0
+        ],
+        "success_rate": 1.0
+      },
+      "primary_calls_during_outage": 33,
+      "primary_calls_total": 2759,
+      "primary_wait_s_total": 2251.4,
+      "recovery_s_max": 30.0,
+      "recovery_s_mean": 15.5,
+      "recovery_unrecovered_runs": 0,
+      "whole_hour": {
+        "latency_p50_s": 0.799,
+        "latency_p95_s": 1.315,
+        "latency_p99_s": 1.609,
+        "provider_calls_per_request": 1.0217,
+        "requests": 3600,
+        "succeeded": 3600,
+        "success_ci95": [
+          0.998934,
+          1.0
+        ],
+        "success_rate": 1.0
+      }
+    },
+    "refused/no breaker": {
+      "during_outage": {
+        "latency_p50_s": 1.739,
+        "latency_p95_s": 2.423,
+        "latency_p99_s": 2.699,
+        "provider_calls_per_request": 4.02,
+        "requests": 900,
+        "succeeded": 900,
+        "success_ci95": [
+          0.99575,
+          1.0
+        ],
+        "success_rate": 1.0
+      },
+      "primary_calls_during_outage": 2700,
+      "primary_calls_total": 5426,
+      "primary_wait_s_total": 2385.4,
+      "recovery_s_max": 0.0,
+      "recovery_s_mean": 0.0,
+      "recovery_unrecovered_runs": 0,
+      "whole_hour": {
+        "latency_p50_s": 0.911,
+        "latency_p95_s": 2.086,
+        "latency_p99_s": 2.484,
+        "provider_calls_per_request": 1.7622,
+        "requests": 3600,
+        "succeeded": 3600,
+        "success_ci95": [
+          0.998934,
+          1.0
+        ],
+        "success_rate": 1.0
+      }
+    },
+    "timeout/breaker": {
+      "during_outage": {
+        "latency_p50_s": 0.812,
+        "latency_p95_s": 1.465,
+        "latency_p99_s": 10.85,
+        "provider_calls_per_request": 1.0511,
+        "requests": 900,
+        "succeeded": 900,
+        "success_ci95": [
+          0.99575,
+          1.0
+        ],
+        "success_rate": 1.0
+      },
+      "primary_calls_during_outage": 27,
+      "primary_calls_total": 2721,
+      "primary_wait_s_total": 2494.2,
+      "recovery_s_max": 32.0,
+      "recovery_s_mean": 17.5,
+      "recovery_unrecovered_runs": 0,
+      "whole_hour": {
+        "latency_p50_s": 0.801,
+        "latency_p95_s": 1.344,
+        "latency_p99_s": 1.885,
+        "provider_calls_per_request": 1.02,
+        "requests": 3600,
+        "succeeded": 3600,
+        "success_ci95": [
+          0.998934,
+          1.0
+        ],
+        "success_rate": 1.0
+      }
+    },
+    "timeout/no breaker": {
+      "during_outage": {
+        "latency_p50_s": 31.569,
+        "latency_p95_s": 32.273,
+        "latency_p99_s": 32.549,
+        "provider_calls_per_request": 3.9878,
+        "requests": 900,
+        "succeeded": 900,
+        "success_ci95": [
+          0.99575,
+          1.0
+        ],
+        "success_rate": 1.0
+      },
+      "primary_calls_during_outage": 2690,
+      "primary_calls_total": 5418,
+      "primary_wait_s_total": 28965.1,
+      "recovery_s_max": 0.0,
+      "recovery_s_mean": 0.0,
+      "recovery_unrecovered_runs": 0,
+      "whole_hour": {
+        "latency_p50_s": 0.913,
+        "latency_p95_s": 31.931,
+        "latency_p99_s": 32.334,
+        "provider_calls_per_request": 1.7547,
+        "requests": 3600,
+        "succeeded": 3600,
+        "success_ci95": [
+          0.998934,
+          1.0
+        ],
+        "success_rate": 1.0
+      }
+    }
+  },
+  "duration_s": 3600,
+  "outage_window_s": [
+    600.0,
+    1500.0
+  ],
+  "seed": 20261217
+}

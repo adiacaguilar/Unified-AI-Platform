@@ -17,7 +17,11 @@ Items move to ✅ only when implemented and tested.
 - ✅ Native Claude provider on the official SDK, with server-side refusal fallbacks on by default
 - ✅ Cost-aware routing (per-target prices, cost per attempt/request, cheapest-first ordering)
 
+## Phase 4 — Measured ✅ (v0.4.0)
+- ✅ Reliability benchmarks (fault injection in virtual time) with results checked in CI
+
 ## Future (unscheduled)
+- Benchmarks against live providers; gateway throughput
 - Streaming and an async router
 - OpenTelemetry traces and metrics per attempt
 - Shared (multi-replica) rate-limit and breaker state
